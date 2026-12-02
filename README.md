@@ -366,7 +366,7 @@ public JwtAuthenticationWebFilter jwtFilter(JwtTokenValidator validator) {
 ```
 
 - No `Authorization` header, or a scheme other than `Bearer`: the request passes through with no principal, so `AnonCookieFilter` can identify it.
-- A `Bearer` token that is invalid, expired or has no subject: the filter answers **401** with `WWW-Authenticate: Bearer error="invalid_token"` and a `DmdResponse` body, and logs a WARN. It never downgrades the caller to anonymous, so a client with an expired token refreshes and retries instead of acting as a visitor.
+- A `Bearer` token that is invalid, expired or has no subject: the filter answers **401** with `WWW-Authenticate: Bearer error="invalid_token"` and a `DmdResponse` body with `DMD055`, and logs a WARN. The body is written by the application's own codecs (`DmdResponseWriter`), so it reads back like every other envelope. A service's own filter can answer through `DmdResponseWriter` too. It never downgrades the caller to anonymous, so a client with an expired token refreshes and retries instead of acting as a visitor.
 - Endpoints that must work with a stale token, such as login and token refresh, are listed with the second constructor argument. The token is ignored on those requests, as if no header had been sent:
 
   ```java

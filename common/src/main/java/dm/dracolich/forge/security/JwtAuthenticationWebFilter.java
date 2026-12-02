@@ -1,14 +1,15 @@
 package dm.dracolich.forge.security;
 
+import dm.dracolich.forge.error.ApiError;
+import dm.dracolich.forge.error.ErrorCodes;
+import dm.dracolich.forge.response.DmdResponse;
+import dm.dracolich.forge.response.DmdResponseWriter;
 import io.jsonwebtoken.Claims;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
-import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -18,7 +19,6 @@ import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -32,8 +32,8 @@ import java.util.function.Predicate;
  *       with no principal, so the anonymous cookie filter can identify it.</li>
  *   <li>A Bearer token that fails validation (expired, badly signed, malformed, or with no subject):
  *       the request is answered with 401 and {@code WWW-Authenticate: Bearer error="invalid_token"}
- *       (RFC 6750 section 3.1), so the client refreshes its token and retries. It is never downgraded
- *       to an anonymous caller.</li>
+ *       (RFC 6750 section 3.1) and {@code DMD055}, so the client refreshes its token and retries. It is
+ *       never downgraded to an anonymous caller.</li>
  *   <li>Requests matched by {@code tokenIgnoredFor} are treated as if they had no header. Use it for
  *       endpoints that must work with a stale token, such as login and token refresh.</li>
  * </ul>
@@ -46,10 +46,6 @@ public class JwtAuthenticationWebFilter implements WebFilter, Ordered {
     public static final int ORDER = 10;
 
     static final String INVALID_TOKEN_CHALLENGE = "Bearer error=\"invalid_token\"";
-
-    private static final byte[] INVALID_TOKEN_BODY = ("{\"success\":false,\"httpStatus\":\"UNAUTHORIZED\","
-            + "\"message\":\"The access token is invalid or has expired.\",\"payload\":null,\"errors\":null}")
-            .getBytes(StandardCharsets.UTF_8);
 
     private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationWebFilter.class);
 
@@ -81,7 +77,7 @@ public class JwtAuthenticationWebFilter implements WebFilter, Ordered {
                 .flatMap(authentication -> authentication
                         .map(auth -> chain.filter(exchange)
                                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth)))
-                        .orElseGet(() -> rejectInvalidToken(exchange.getResponse())));
+                        .orElseGet(() -> rejectInvalidToken(exchange)));
     }
 
     /**
@@ -109,12 +105,11 @@ public class JwtAuthenticationWebFilter implements WebFilter, Ordered {
         return new UsernamePasswordAuthenticationToken(principal, null, authorities);
     }
 
-    private static Mono<Void> rejectInvalidToken(ServerHttpResponse response) {
-        response.setStatusCode(HttpStatus.UNAUTHORIZED);
-        response.getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, INVALID_TOKEN_CHALLENGE);
-        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        DataBuffer body = response.bufferFactory().wrap(INVALID_TOKEN_BODY);
-        return response.writeWith(Mono.just(body));
+    private static Mono<Void> rejectInvalidToken(ServerWebExchange exchange) {
+        DmdResponse<Void> body = DmdResponse.of(List.of(new ApiError(ErrorCodes.DMD055)),
+                HttpStatus.UNAUTHORIZED, ErrorCodes.DMD055.getMessage());
+        return DmdResponseWriter.write(exchange, body,
+                headers -> headers.set(HttpHeaders.WWW_AUTHENTICATE, INVALID_TOKEN_CHALLENGE));
     }
 
     @Override

@@ -102,6 +102,13 @@
             <version>2.21.0</version>
             <scope>test</scope>
         </dependency>
+        <!-- The services' own Jackson, to read forge's envelopes back as they do. -->
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>3.1.0</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
