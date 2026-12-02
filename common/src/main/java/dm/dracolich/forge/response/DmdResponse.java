@@ -1,5 +1,7 @@
 package dm.dracolich.forge.response;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import dm.dracolich.forge.error.ApiError;
 import dm.dracolich.forge.error.ErrorCode;
@@ -12,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import java.util.ArrayList;
 import java.util.List;
 
+/** The envelope of every answer. */
 @Data
 @NoArgsConstructor
 @JsonPropertyOrder({ "success", "httpStatus", "message", "payload", "errors" })
@@ -27,8 +30,15 @@ public class DmdResponse<T> {
     @Getter
     private List<ApiError> errors;
 
-    public DmdResponse(Boolean success, T payload, List<ApiError> errors,
-                       HttpStatus httpStatus, String message) {
+    /**
+     * Also what JSON is read with, so that each field is what the JSON says. The setters are for code:
+     * {@link #setPayload} sets {@code success} too, and a failure read through it would say it succeeded.
+     */
+    @JsonCreator
+    public DmdResponse(@JsonProperty("success") Boolean success, @JsonProperty("payload") T payload,
+                       @JsonProperty("errors") List<ApiError> errors,
+                       @JsonProperty("httpStatus") HttpStatus httpStatus,
+                       @JsonProperty("message") String message) {
         this.success = success;
         this.payload = payload;
         this.errors = errors;

@@ -277,6 +277,9 @@ new DmdResponse<>(payload, "Custom message");
 DmdResponse.of(errors, HttpStatus.BAD_REQUEST, "Validation failed");
 ```
 
+**Reading another service's envelope:** judge the call by the response's status, and treat `success` as a
+convenience. Read back from JSON it is what the other service wrote.
+
 **`DmdResponseWrapper`** automatically wraps all controller returns from `dm.dracolich.*` packages in `DmdResponse`. Controllers return raw `Mono<T>` / `Flux<T>` — the wrapper handles the envelope.
 
 ### Error Handling

@@ -1,5 +1,7 @@
 package dm.dracolich.forge.controller;
 
+import tools.jackson.databind.json.JsonMapper;
+import dm.dracolich.forge.response.DmdResponse;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -181,14 +183,14 @@ class ControllerAdviceWebTest {
         return envelope(body);
     }
 
-    // Read as a tree and not as a DmdResponse: DmdResponse.setPayload sets success to true, so a
-    // failure read back into one reports success.
+    /** The failure as JSON, after checking that a service reading it as a DmdResponse sees one too. */
     private static JsonNode envelope(String body) {
         assertNotNull(body);
         try {
             JsonNode envelope = JSON.readTree(body);
             assertFalse(envelope.get("success").asBoolean(), body);
             assertTrue(envelope.get("payload").isNull(), body);
+            assertFalse(JsonMapper.builder().build().readValue(body, DmdResponse.class).getSuccess(), body);
             return envelope;
         } catch (JsonProcessingException e) {
             throw new AssertionError("Not JSON: " + body, e);

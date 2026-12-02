@@ -7,6 +7,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -186,5 +190,49 @@ class DmdResponseTest {
 
         assertEquals(HttpStatus.OK, entity.getStatusCode());
         assertEquals("data", entity.getBody());
+    }
+
+    private static final JsonMapper SERVICES = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
+
+    @Test
+    void aFailureReadBackFromJsonIsStillAFailure() {
+        String json = SERVICES.writeValueAsString(DmdResponse.of(
+                List.of(new ApiError(ErrorCodes.DMD043)), HttpStatus.BAD_REQUEST, "Bad"));
+
+        DmdResponse<?> read = SERVICES.readValue(json, DmdResponse.class);
+
+        assertEquals(false, read.getSuccess());
+        assertEquals(HttpStatus.BAD_REQUEST, read.getHttpStatus());
+        assertEquals("Bad", read.getMessage());
+        assertNull(read.getPayload());
+        assertEquals(List.of("DMD043"), read.getErrors().stream().map(ApiError::getError).toList());
+    }
+
+    @Test
+    void successIsWhatTheJsonSaysWhateverTheOrderOfItsFields() {
+        for (String json : List.of(
+                "{\"payload\":null,\"success\":false}", "{\"success\":false,\"payload\":null}",
+                "{\"success\":false,\"payload\":\"partial\"}", "{\"success\":false}")) {
+            assertEquals(false, SERVICES.readValue(json, DmdResponse.class).getSuccess(), json);
+        }
+    }
+
+    @Test
+    void aSuccessIsReadBackWithItsPayloadInItsOwnType() {
+        String json = SERVICES.writeValueAsString(new DmdResponse<>(new ApiError("e", null, "name")));
+
+        DmdResponse<ApiError> read = SERVICES.readValue(json, new TypeReference<DmdResponse<ApiError>>() { });
+
+        assertEquals(true, read.getSuccess());
+        assertEquals("name", read.getPayload().getField());
+    }
+
+    @Test
+    void theJsonHasTheSameFiveFieldsAsBefore() {
+        assertEquals("{\"success\":true,\"httpStatus\":\"200 OK\",\"message\":\"m\",\"payload\":1,\"errors\":null}",
+                SERVICES.writeValueAsString(new DmdResponse<>(1, "m")));
     }
 }
