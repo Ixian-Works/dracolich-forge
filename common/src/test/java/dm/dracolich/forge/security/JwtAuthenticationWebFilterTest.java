@@ -1,5 +1,15 @@
 package dm.dracolich.forge.security;
 
+import dm.dracolich.forge.error.ApiError;
+import dm.dracolich.forge.response.DmdResponse;
+import org.springframework.context.support.StaticApplicationContext;
+import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerCodecConfigurer;
+import org.springframework.http.codec.json.JacksonJsonEncoder;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+import java.util.List;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -151,7 +161,16 @@ class JwtAuthenticationWebFilterTest {
         String body = exchange.getResponse().getBodyAsString().block();
         assertNotNull(body);
         assertTrue(body.contains("\"success\":false"), body);
-        assertTrue(body.contains("\"httpStatus\":\"UNAUTHORIZED\""), body);
+        // The settings deck-builder's client reads ai-api's envelope with.
+        JsonMapper mapper = JsonMapper.builder()
+                .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build();
+        DmdResponse<?> envelope = mapper.readValue(body, DmdResponse.class);
+        assertEquals(HttpStatus.UNAUTHORIZED, envelope.getHttpStatus());
+        assertEquals("The access token is invalid or has expired.", envelope.getMessage());
+        assertEquals(List.of("DMD055"), envelope.getErrors().stream().map(ApiError::getError).toList());
+        assertEquals(MediaType.APPLICATION_JSON, exchange.getResponse().getHeaders().getContentType());
     }
 
     private static WebFilterChain countingChain(AtomicInteger calls) {
@@ -300,5 +319,22 @@ class JwtAuthenticationWebFilterTest {
         assertEquals(PrincipalType.USER, principal.type());
         assertEquals("user-456", principal.id());
         assertTrue(capturedContext.get().getAuthentication().getAuthorities().isEmpty());
+    }
+
+    @Test
+    void theAnswerToABadTokenIsWrittenByTheApplicationsOwnCodecs() {
+        ServerCodecConfigurer codecs = ServerCodecConfigurer.create();
+        codecs.defaultCodecs().jacksonJsonEncoder(new JacksonJsonEncoder(
+                JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build()));
+        StaticApplicationContext application = new StaticApplicationContext();
+        application.registerBean(ServerCodecConfigurer.class, () -> codecs);
+        MockServerWebExchange exchange = MockServerWebExchange.builder(MockServerHttpRequest.get("/")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer not-a-token")).applicationContext(application).build();
+
+        StepVerifier.create(filter.filter(exchange, ex -> Mono.empty())).verifyComplete();
+
+        String body = exchange.getResponse().getBodyAsString().block();
+        assertNotNull(body);
+        assertTrue(body.contains("\n"), "the application indents its JSON, and this is not indented: " + body);
     }
 }
